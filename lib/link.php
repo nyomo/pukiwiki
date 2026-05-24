@@ -1,7 +1,7 @@
 <?php
 // PukiWiki - Yet another WikiWikiWeb clone
-// $Id: link.php,v 1.20 2011/01/25 15:01:01 henoheno Exp $
-// Copyright (C) 2003-2007 PukiWiki Developers Team
+// link.php
+// Copyright 2003-2022 PukiWiki Development Team
 // License: GPL v2 or (at your option) any later version
 //
 // Backlinks / AutoLinks related functions
@@ -72,6 +72,11 @@ function links_update($page)
 
 		if (is_a($_obj, 'Link_autolink')) { // 行儀が悪い
 			$rel_auto[] = $_obj->name;
+		} else if (is_a($_obj, 'Link_autoalias')) {
+			$_alias = get_autoalias_right_link($_obj->name);
+			if (is_pagename($_alias)) {
+				$rel_auto[] = $_alias;
+			}
 		} else {
 			$rel_new[]  = $_obj->name;
 		}
@@ -99,15 +104,14 @@ function links_update($page)
 	links_add($page, array_diff($rel_new, $rel_old), $rel_auto);
 	links_delete($page, array_diff($rel_old, $rel_new));
 
-	global $WikiName, $autolink, $nowikiname, $search_non_list;
+	global $WikiName, $autolink, $nowikiname;
 
 	// $pageが新規作成されたページで、AutoLinkの対象となり得る場合
 	if ($time && ! $rel_file_exist && $autolink
 		&& (preg_match("/^$WikiName$/", $page) ? $nowikiname : strlen($page) >= $autolink))
 	{
 		// $pageを参照していそうなページを一斉更新する(おい)
-		$search_non_list = 1;
-		$pages           = do_search($page, 'AND', TRUE);
+		$pages = links_do_search_page($page);
 		foreach ($pages as $_page) {
 			if ($_page !== $page)
 				links_update($_page);
@@ -150,14 +154,24 @@ function links_init()
 		$links = links_get_objects($page);
 		foreach ($links as $_obj) {
 			if (! isset($_obj->type) || $_obj->type != 'pagename' ||
-			    $_obj->name == $page || $_obj->name == '')
+			    $_obj->name == $page || $_obj->name == '') {
 				continue;
-
-			$rel[] = $_obj->name;
-			if (! isset($ref[$_obj->name][$page]))
-				$ref[$_obj->name][$page] = 1;
-			if (! is_a($_obj, 'Link_autolink'))
-				$ref[$_obj->name][$page] = 0;
+			}
+			$_name = $_obj->name;
+			if (is_a($_obj, 'Link_autoalias')) {
+				$_alias = get_autoalias_right_link($_name);
+				if (! is_pagename($_alias)) {
+					continue;	// not PageName
+				}
+				$_name = $_alias;
+			}
+			$rel[] = $_name;
+			if (! isset($ref[$_name][$page])) {
+				$ref[$_name][$page] = 1;
+			}
+			if (! is_a($_obj, 'Link_autolink')) {
+				$ref[$_name][$page] = 0;
+			}
 		}
 		$rel = array_unique($rel);
 		if (! empty($rel)) {
@@ -196,6 +210,11 @@ function links_add($page, $add, $rel_auto)
 				if ($ref_page !== $page) $ref .= $line;
 			}
 			unlink($ref_file);
+		}
+		if (! $is_page) {
+			if (! is_pagename_bytes_within_soft_limit($_page)) {
+				continue;
+			}
 		}
 		if ($is_page || ! $all_auto) {
 			$fp = fopen($ref_file, 'w')
@@ -246,3 +265,33 @@ function & links_get_objects($page, $refresh = FALSE)
 	return $result;
 }
 
+/**
+ * Search function for AutoLink updating
+ *
+ * @param $word page name
+ * @return list of page name that contains $word
+ */
+function links_do_search_page($word)
+{
+	global $whatsnew;
+
+	$keys = get_search_words(preg_split('/\s+/', $word, -1, PREG_SPLIT_NO_EMPTY));
+	foreach ($keys as $key=>$value)
+		$keys[$key] = '/' . $value . '/S';
+	$pages = get_existpages();
+	$pages = array_flip($pages);
+	unset($pages[$whatsnew]);
+	$count = count($pages);
+	foreach (array_keys($pages) as $page) {
+		$b_match = FALSE;
+		// Search for page contents
+		foreach ($keys as $key) {
+			$body = get_source($page, TRUE, TRUE, TRUE);
+			$b_match = preg_match($key, remove_author_header($body));
+			if (! $b_match) break; // OR
+		}
+		if ($b_match) continue;
+		unset($pages[$page]); // Miss
+	}
+	return array_keys($pages);
+}

@@ -2,7 +2,7 @@
 // PukiWiki - Yet another WikiWikiWeb clone
 // attach.inc.php
 // Copyright
-//   2003-2016 PukiWiki Development Team
+//   2003-2022 PukiWiki Development Team
 //   2002-2003 PANDA <panda@arino.jp> http://home.arino.jp/
 //   2002      Y.MASUI <masui@hisec.co.jp> http://masui.net/pukiwiki/
 //   2001-2002 Originally written by yu-ji
@@ -42,10 +42,13 @@ define('PLUGIN_ATTACH_FILE_MODE', 0644);
 // File icon image
 define('PLUGIN_ATTACH_FILE_ICON', '<img src="' . IMAGE_DIR .  'file.png"' .
 	' width="20" height="20" alt="file"' .
-	' style="border-width:0px" />');
+	' style="border-width:0" />');
 
 // mime-typeを記述したページ
 define('PLUGIN_ATTACH_CONFIG_PAGE_MIME', 'plugin/attach/mime-type');
+
+// Limit attach file name length
+define('PLUGIN_ATTACH_MAX_LEAF_BASE_NAME_LENGTH', 240);
 
 //-------- convert
 function plugin_attach_convert()
@@ -95,6 +98,9 @@ function plugin_attach_action()
 	$pass  = isset($vars['pass'])  ? $vars['pass']  : NULL;
 	$page  = isset($vars['page'])  ? $vars['page']  : '';
 
+	if ($refer === '' && $page !== '') {
+		$refer = $page;
+	}
 	if ($refer != '' && is_pagename($refer)) {
 		if(in_array($pcmd, array('info', 'open', 'list'))) {
 			check_readable($refer);
@@ -187,10 +193,15 @@ function attach_upload($file, $page, $pass = NULL)
 	}
 
 	$obj = new AttachFile($page, $file['name']);
-	if ($obj->exist)
+	if ($obj->exist) {
 		return array('result'=>FALSE,
 			'msg'=>$_attach_messages['err_exists']);
-
+	}
+	$leafbasename_len = strlen($obj->leafbasename);
+	if (PLUGIN_ATTACH_MAX_LEAF_BASE_NAME_LENGTH < $leafbasename_len) {
+		die_message('Too long file name (' . $leafbasename_len . ' bytes)');
+		exit;
+	}
 	if (move_uploaded_file($file['tmp_name'], $obj->filename))
 		chmod($obj->filename, PLUGIN_ATTACH_FILE_MODE);
 
@@ -203,13 +214,11 @@ function attach_upload($file, $page, $pass = NULL)
 
 	if ($notify) {
 		$footer['ACTION']   = 'File attached';
-		$footer['FILENAME'] = & $file['name'];
-		$footer['FILESIZE'] = & $file['size'];
-		$footer['PAGE']     = & $page;
+		$footer['FILENAME'] = $file['name'];
+		$footer['FILESIZE'] = $file['size'];
+		$footer['PAGE']     = $page;
 
-		$footer['URI']      = get_script_uri() .
-			//'?' . pagename_urlencode($page);
-
+		$footer['URI']      = get_base_uri(PKWK_URI_ABSOLUTE) .
 			// MD5 may heavy
 			'?plugin=attach' .
 				'&refer=' . rawurlencode($page) .
@@ -339,7 +348,6 @@ function attach_showform()
 	$page = isset($vars['page']) ? $vars['page'] : '';
 	$vars['refer'] = $page;
 	$body = attach_form($page);
-
 	return array('msg'=>$_attach_messages['msg_upload'], 'body'=>$body);
 }
 
@@ -380,8 +388,9 @@ function attach_mime_content_type($filename, $displayname)
 // アップロードフォームの出力
 function attach_form($page)
 {
-	global $script, $vars, $_attach_messages;
+	global $vars, $_attach_messages;
 
+	$script = get_base_uri();
 	$r_page = rawurlencode($page);
 	$s_page = htmlsc($page);
 	$navi = <<<EOD
@@ -434,11 +443,16 @@ class AttachFile
 
 	function AttachFile($page, $file, $age = 0)
 	{
+		$this->__construct($page, $file, $age);
+	}
+	function __construct($page, $file, $age = 0)
+	{
 		$this->page = $page;
 		$this->file = preg_replace('#^.*/#','',$file);
 		$this->age  = is_numeric($age) ? $age : 0;
 
-		$this->basename = UPLOAD_DIR . encode($page) . '_' . encode($this->file);
+		$this->leafbasename = encode($page) . '_' . encode($this->file);
+		$this->basename = UPLOAD_DIR . $this->leafbasename;
 		$this->filename = $this->basename . ($age ? '.' . $age : '');
 		$this->logname  = $this->basename . '.log';
 		$this->exist    = file_exists($this->filename);
@@ -485,15 +499,11 @@ class AttachFile
 		fclose($fp);
 	}
 
-	// 日付の比較関数
-	function datecomp($a, $b) {
-		return ($a->time == $b->time) ? 0 : (($a->time > $b->time) ? -1 : 1);
-	}
-
 	function toString($showicon, $showinfo)
 	{
-		global $script, $_attach_messages;
+		global $_attach_messages;
 
+		$script = get_base_uri();
 		$this->getstatus();
 		$param  = '&amp;file=' . rawurlencode($this->file) . '&amp;refer=' . rawurlencode($this->page) .
 			($this->age ? '&amp;age=' . $this->age : '');
@@ -515,8 +525,9 @@ class AttachFile
 	// 情報表示
 	function info($err)
 	{
-		global $script, $_attach_messages;
+		global $_attach_messages;
 
+		$script = get_base_uri();
 		$r_page = rawurlencode($this->page);
 		$s_page = htmlsc($this->page);
 		$s_file = htmlsc($this->file);
@@ -638,10 +649,9 @@ EOD;
 
 		if ($notify) {
 			$footer['ACTION']   = 'File deleted';
-			$footer['FILENAME'] = & $this->file;
-			$footer['PAGE']     = & $this->page;
-			$footer['URI']      = get_script_uri() .
-				'?' . pagename_urlencode($this->page);
+			$footer['FILENAME'] = $this->file;
+			$footer['PAGE']     = $this->page;
+			$footer['URI']      = get_page_uri($this->page, PKWK_URI_ABSOLUTE);
 			$footer['USER_AGENT']  = TRUE;
 			$footer['REMOTE_ADDR'] = TRUE;
 			pkwk_mail_notify($notify_subject, "\n", $footer) or
@@ -722,27 +732,21 @@ EOD;
 		$this->status['count'][$this->age]++;
 		$this->putstatus();
 		$filename = $this->file;
-
-		// Care for Japanese-character-included file name
-		$legacy_filename = mb_convert_encoding($filename, 'UTF-8', SOURCE_ENCODING);
-		if (LANG == 'ja') {
-			switch(UA_NAME . '/' . UA_PROFILE){
-			case 'MSIE/default':
-				$legacy_filename = mb_convert_encoding($filename, 'SJIS', SOURCE_ENCODING);
-				break;
-			}
-		}
+		// RFC6266 attachement file name
 		$utf8filename = mb_convert_encoding($filename, 'UTF-8', SOURCE_ENCODING);
 
 		ini_set('default_charset', '');
 		mb_http_output('pass');
 
 		pkwk_common_headers();
-		header('Content-Disposition: inline; filename="' . $legacy_filename
-			. '"; filename*=utf-8\'\'' . rawurlencode($utf8filename));
+		header('Content-Disposition: inline; filename*=utf-8\'\'' . rawurlencode($utf8filename));
 		header('Content-Length: ' . $this->size);
 		header('Content-Type: '   . $this->type);
-
+		// Disable output bufferring
+		while (ob_get_level()) {
+			ob_end_flush();
+		}
+		flush();
 		@readfile($this->filename);
 		exit;
 	}
@@ -756,12 +760,22 @@ class AttachFiles
 
 	function AttachFiles($page)
 	{
+		$this->__construct($page);
+	}
+	function __construct($page)
+	{
 		$this->page = $page;
 	}
 
 	function add($file, $age)
 	{
 		$this->files[$file][$age] = new AttachFile($this->page, $file, $age);
+	}
+
+	// date comparison function for uasort()
+	// $a, $b: AttachFile object
+	function datecomp($a, $b) {
+		return ($a->time == $b->time) ? 0 : (($a->time > $b->time) ? -1 : 1);
 	}
 
 	// ファイル一覧を取得
@@ -809,11 +823,10 @@ class AttachFiles
 				$files[$file] = & $this->files[$file][0];
 			}
 		}
-		uasort($files, array('AttachFile', 'datecomp'));
+		uasort($files, array($this, 'datecomp'));
 		foreach (array_keys($files) as $file) {
 			$ret .= $files[$file]->toString(TRUE, TRUE) . ' ';
 		}
-
 		return $ret;
 	}
 }
@@ -824,6 +837,10 @@ class AttachPages
 	var $pages = array();
 
 	function AttachPages($page = '', $age = NULL)
+	{
+		$this->__construct($page, $age);
+	}
+	function __construct($page = '', $age = NULL)
 	{
 
 		$dir = opendir(UPLOAD_DIR) or

@@ -1,15 +1,15 @@
 名前
     PukiWiki - 自由にページを追加・削除・編集できるWebページ構築スクリプト
 
-    Version 1.5.1
+    Version 1.5.4
     Copyright
-      2001-2016 PukiWiki Development Team
+      2001-2022 PukiWiki Development Team
       2001-2002 yu-ji (Based on PukiWiki 1.3 by yu-ji)
     License: GPL version 2 or (at your option) any later version
 
     URL:
-      http://pukiwiki.osdn.jp/
-      http://pukiwiki.osdn.jp/dev/
+      https://pukiwiki.osdn.jp/
+      https://pukiwiki.osdn.jp/dev/
       https://osdn.jp/projects/pukiwiki/
 
 書式
@@ -20,7 +20,7 @@
 概要
     PukiWiki(ぷきうぃき)は、ハイパーテキストを素早く自由に追加・削除・編集で
     きるWebアプリケーション(Wiki, WikiWikiWeb)の一つです。テキストデータから
-    XHTML 1.1 を生成することができ、そのテキストはWebブラウザから何度でも修
+    HTML を生成することができ、そのテキストはWebブラウザから何度でも修
     正することができます。それぞれのページは自然にハイパーリンクで結びつける
     ことができます。
 
@@ -30,10 +30,10 @@
     Webサイト」として情報を提供する構成も可能です。(この場合、Wiki風のデザイ
     ンである必要すらありません)
 
-    PukiWikiはPHP言語で書かれたプログラムなので、PHP(PHP4.1～PHP7)が動作す
+    PukiWikiはPHP言語で書かれたプログラムなので、PHP(PHP4.1 - PHP8.1)が動作す
     るWebサーバーであれば容易に設置でき、軽快に動作します。
 
-    PukiWikiは、yu-jiさんを含む PukiWiki Develpers Team やその貢献者が、各自の
+    PukiWikiは、yu-jiさんを含む PukiWiki Development Team やその貢献者が、各自の
     著作物にGPLバージョン2(または _あなたの選択で_ それ以降のGPL)を適用してい
     る「フリーソフトウェア(自由なソフトウェア)」です。最新版はPukiWiki公式サイ
     トから入手できます。
@@ -66,11 +66,10 @@
        ※削除した理由が明確でない場合、他の参加者はそのページを復旧させること
          ができます。
 
-    5. テキストの編集履歴は自動的に記録(バックアップ)されます。設定によります
-       が、バックアップは既定の時間が経過するか、毎回編集するたびに行われま
-       す。バックアップされたデータがあるならば、それを使いコンテンツを当時の
-       状態に復旧することができます。バックアップデータを完全に削除することは
-       管理者にしかできません。
+    5. テキストの編集履歴は自動的に記録されます。設定によりますが、編集履歴の
+       保存は既定の時間が経過するか、毎回編集するたびに行われます。保存された
+       データがあるならば、それを使いコンテンツを当時の状態に復旧することがで
+       きます。編集履歴データを完全に削除することは管理者にしかできません。
 
 テキストの整形ルール
     テキストをWebページ(HTML/XHTML)としてうまく出力させるため、「どのようなテ
@@ -233,17 +232,16 @@ Wikiの様子を見る
     その他、リリース版の基本的な使い方に関する情報はPukiWiki公式サイト
     をご覧下さい。以下のようなコンテンツが特に有用です。
 
-    FAQ        http://pukiwiki.osdn.jp/?FAQ
-    質問箱     http://pukiwiki.osdn.jp/?%E8%B3%AA%E5%95%8F%E7%AE%B1
-    続・質問箱 http://pukiwiki.osdn.jp/?%E7%B6%9A%E3%83%BB%E8%B3%AA%E5%95%8F%E7%AE%B1
+    FAQ        https://pukiwiki.osdn.jp/?FAQ
+    質問箱     https://pukiwiki.osdn.jp/?%E8%B3%AA%E5%95%8F%E7%AE%B1
 
 バグ
     PukiWikiのセキュリティに関する情報は以下でまとめられています。
-    http://pukiwiki.osdn.jp/?PukiWiki/Errata
+    https://pukiwiki.osdn.jp/?PukiWiki/Errata
 
     バグ報告は devサイトまでお願いします。
     (我々はPukiWikiでPukiWikiのバグトラッキングを行っています)
-    http://pukiwiki.osdn.jp/dev/?BugTrack2
+    https://pukiwiki.osdn.jp/dev/?BugTrack
 
 歴史
     PukiWikiは、結城浩さんが作られたYukiWikiの仕様を参考に独自に開発されまし
@@ -254,7 +252,7 @@ Wikiの様子を見る
     バージョン1.3.1b 以降はPukiWiki Development Team によって開発が続けられて
     います。
 
- 　 バージョン1.4.5 から、RSS 2.0 を出力できるようになりました。
+    バージョン1.4.5 から、RSS 2.0 を出力できるようになりました。
 
 謝辞
     PukiWiki Development Teamの皆さん、PukiWikiユーザの皆さんに感謝します。
@@ -262,9 +260,9 @@ Wikiの様子を見る
     YukiWiki のクローン化を許可していただいた結城浩さんに感謝します。
     本家のWikiWikiを作ったCunningham & Cunningham, Inc.に 感謝します。
 
-    * yu-jiさんのホームページ   http://factage.com/yu-ji/
-    * 結城浩さんのホームページ  http://www.hyuki.com/
-    * YukiWikiホームページ      http://www.hyuki.com/yukiwiki/
-    * Tiki          http://todo.org/cgi-bin/tiki/tiki.cgi
-    * 本家WikiWikiWeb       http://c2.com/cgi/wiki?WikiWikiWeb
-    * WikiWikiWebの作者(Cunningham & Cunningham, Inc.) http://c2.com/
+    * yu-jiさんのホームページ   https://factage.com/yu-ji/
+    * 結城浩さんのホームページ  https://www.hyuki.com/
+    * YukiWikiホームページ      https://www.hyuki.com/yukiwiki/
+    * Tiki                      https://tiki.org/
+    * 本家WikiWikiWeb           https://wiki.c2.com/?WikiWikiWeb
+    * WikiWikiWebの作者(Cunningham & Cunningham, Inc.) https://c2.com/
