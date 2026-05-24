@@ -2,7 +2,7 @@
 // PukiWiki - Yet another WikiWikiWeb clone.
 // init.php
 // Copyright
-//   2002-2016 PukiWiki Development Team
+//   2002-2022 PukiWiki Development Team
 //   2001-2002 Originally written by yu-ji
 // License: GPL v2 or (at your option) any later version
 //
@@ -10,11 +10,13 @@
 
 // PukiWiki version / Copyright / Licence
 
-define('S_VERSION', '1.5.1');
+define('S_VERSION', '1.5.4');
 define('S_COPYRIGHT',
-	'<strong>PukiWiki ' . S_VERSION . '</strong>' .
-	' &copy; 2001-2016' .
-	' <a href="http://pukiwiki.osdn.jp/">PukiWiki Development Team</a>'
+	'<strong>PukiWiki '
+	. S_VERSION
+	. '</strong>'
+	. ' &copy; 2001-2022'
+	. ' <a href="https://pukiwiki.osdn.jp/">PukiWiki Development Team</a>'
 );
 
 /////////////////////////////////////////////////
@@ -63,6 +65,12 @@ if (! file_exists(INI_FILE) || ! is_readable(INI_FILE)) {
 if ($die) die_message(nl2br("\n\n" . $die));
 
 /////////////////////////////////////////////////
+// Page-URI mapping handler (default)
+if (! $page_uri_handler) {
+	$page_uri_handler = new PukiWikiStandardPageURIHandler();
+}
+
+/////////////////////////////////////////////////
 // INI_FILE: LANG に基づくエンコーディング設定
 
 // MB_LANGUAGE: mb_language (for mbstring extension)
@@ -101,7 +109,6 @@ if (defined('PKWK_UTF8_ENABLE')) {
 
 mb_language(MB_LANGUAGE);
 mb_internal_encoding(SOURCE_ENCODING);
-ini_set('mbstring.http_input', 'pass');
 mb_http_output('pass');
 mb_detect_order('auto');
 
@@ -135,10 +142,18 @@ $weeklabels = $_msg_week;
 // INI_FILE: Init $script
 
 if (isset($script)) {
-	get_script_uri($script); // Init manually
+	// Init manually
+	pkwk_script_uri_base(PKWK_URI_ABSOLUTE, true, $script);
 } else {
-	$script = get_script_uri(); // Init automatically
+	// Init automatically
+	$script = pkwk_script_uri_base(PKWK_URI_ABSOLUTE, true);
 }
+
+// INI_FILE: Auth settings
+if (isset($auth_type) && $auth_type === AUTH_TYPE_SAML) {
+	$auth_external_login_url_base = get_base_uri() . '?//cmd.saml//sso';
+}
+
 
 /////////////////////////////////////////////////
 // INI_FILE: $agents:  UserAgentの識別
@@ -147,7 +162,6 @@ $ua = 'HTTP_USER_AGENT';
 $user_agent = $matches = array();
 
 $user_agent['agent'] = isset($_SERVER['HTTP_USER_AGENT']) ? $_SERVER['HTTP_USER_AGENT'] : '';
-unset(${$ua}, $_SERVER[$ua], $HTTP_SERVER_VARS[$ua], $ua);	// safety
 
 foreach ($agents as $agent) {
 	if (preg_match($agent['pattern'], $user_agent['agent'], $matches)) {
@@ -289,6 +303,21 @@ if (PKWK_QUERY_STRING_MAX && strlen($arg) > PKWK_QUERY_STRING_MAX) {
 }
 $arg = input_filter($arg); // \0 除去
 
+// Convert QueryString by PageURIHandler
+$arg_replaced = $page_uri_handler->filter_raw_query_string($arg);
+if ($arg_replaced !== $arg) {
+	$_GET = array();
+	$m = array();
+	foreach (explode('&', $arg_replaced) as $kv) {
+		if (preg_match('/^([^=]+)(=(.+))?/', $kv, $m)) {
+			$_GET[$m[1]] = is_null($m[3]) ? '' : $m[3];
+		}
+	}
+	unset($m);
+	$arg = $arg_replaced;
+}
+unset($arg_replaced);
+
 // unset QUERY_STRINGs
 foreach (array('QUERY_STRING', 'argv', 'argc') as $key) {
 	unset(${$key}, $_SERVER[$key], $HTTP_SERVER_VARS[$key]);
@@ -330,6 +359,36 @@ if (empty($_POST)) {
 	$vars = array_merge($_GET, $_POST); // Considered reliable than $_REQUEST
 }
 
+/**
+ * Parse specified format query_string as params.
+ *
+ * For example: ?//key1.value2//key2.value2
+ */
+function parse_query_string_ext($query_string) {
+	$vars = array();
+	$m = null;
+	if (preg_match('#^//[^&]*#', $query_string, $m)) {
+		foreach (explode('//', $m[0]) as $item) {
+			$sp = explode('.', $item, 2);
+			if (isset($sp[0])) {
+				if (isset($sp[1])) {
+					$vars[$sp[0]] = $sp[1];
+				} else {
+					$vars[$sp[0]] = '';
+				}
+			}
+		}
+	}
+	return $vars;
+}
+if (isset($g_query_string) && $g_query_string) {
+	if (substr($g_query_string, 0, 2) === '//') {
+		// Parse ?//key.value//key.value format query string
+		$vars = array_merge($vars, parse_query_string_ext($g_query_string));
+	}
+}
+
+
 // 入力チェック: 'cmd=' and 'plugin=' can't live together
 if (isset($vars['cmd']) && isset($vars['plugin']))
 	die('Using both cmd= and plugin= is not allowed');
@@ -362,12 +421,14 @@ if (isset($get['md5']) && $get['md5'] != '' &&
 if (! isset($vars['cmd']) && ! isset($vars['plugin'])) {
 
 	$get['cmd']  = $post['cmd']  = $vars['cmd']  = 'read';
-
-	$arg = preg_replace("#^([^&]*)&.*$#", "$1", $arg);
-	if ($arg == '') $arg = $defaultpage;
-	$arg = rawurldecode($arg);
-	$arg = strip_bracket($arg);
-	$arg = input_filter($arg);
+	$arg = $page_uri_handler->get_page_from_query_string($arg);
+	if ($arg === FALSE) {
+		// page is FALSE if page name is not valid
+		// Keep $arg is FALSE
+	} else if (!$arg) {
+		// if $arg is null or '' ($arg is NOT FALSE)
+		$arg = $defaultpage;
+	}
 	$get['page'] = $post['page'] = $vars['page'] = $arg;
 }
 
@@ -388,11 +449,17 @@ $BracketName = '(?!\s):?[^\r\n\t\f\[\]<>#&":]+:?(?<!\s)';
 $InterWikiName = '(\[\[)?((?:(?!\s|:|\]\]).)+):(.+)(?(1)\]\])';
 
 // 注釈
-$NotePattern = '/\(\(((?:(?>(?:(?!\(\()(?!\)\)(?:[^\)]|$)).)+)|(?R))*)\)\)/x';
+$NotePattern = '/\(\(((?:(?>(?:(?!\(\()(?!\)\)(?:[^\)]|$)).)+)|(?R))*)\)\)/x'
+	. get_preg_u();
 
 /////////////////////////////////////////////////
 // 初期設定(ユーザ定義ルール読み込み)
 require(DATA_HOME . 'rules.ini.php');
+
+/////////////////////////////////////////////////
+// Load HTML Entity pattern
+// This pattern is created by 'plugin/update_entities.inc.php'
+require(LIB_DIR . 'html_entities.php');
 
 /////////////////////////////////////////////////
 // 初期設定(その他のグローバル変数)
@@ -409,10 +476,7 @@ if ($usefacemark) $line_rules += $facemark_rules;
 unset($facemark_rules);
 
 // 実体参照パターンおよびシステムで使用するパターンを$line_rulesに加える
-//$entity_pattern = '[a-zA-Z0-9]{2,8}';
-$entity_pattern = trim(join('', file(CACHE_DIR . 'entities.dat')));
-
 $line_rules = array_merge(array(
-	'&amp;(#[0-9]+|#x[0-9a-f]+|' . $entity_pattern . ');' => '&$1;',
+	'&amp;(#[0-9]+|#x[0-9a-f]+|' . get_html_entity_pattern() . ');' => '&$1;',
 	"\r"          => '<br />' . "\n",	/* 行末にチルダは改行 */
 ), $line_rules);

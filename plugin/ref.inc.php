@@ -1,8 +1,8 @@
 <?php
 // PukiWiki - Yet another WikiWikiWeb clone
-// $Id: ref.inc.php,v 1.51 2011/01/25 15:01:01 henoheno Exp $
-// Copyright (C)
-//   2002-2006 PukiWiki Developers Team
+// ref.inc.php
+// Copyright
+//   2002-2021 PukiWiki Development Team
 //   2001-2002 Originally written by yu-ji
 // License: GPL v2 or (at your option) any later version
 //
@@ -13,7 +13,7 @@
 if (! defined('FILE_ICON'))
 	define('FILE_ICON',
 	'<img src="' . IMAGE_DIR . 'file.png" width="20" height="20"' .
-	' alt="file" style="border-width:0px" />');
+	' alt="file" style="border-width:0" />');
 
 /////////////////////////////////////////////////
 // Default settings
@@ -79,13 +79,13 @@ function plugin_ref_convert()
 		//	Opera 6      = o
 		//	Netscape 6   = x (wrap,aroundが効かない)
 		//	IE 6         = x (wrap,aroundが効かない)
-		// margin:0px
+		// margin:0
 		//	Mozilla 1.x  = x (wrapで寄せが効かない)
 		//	Opera 6      = x (wrapで寄せが効かない)
 		//	Netscape 6   = x (wrapで寄せが効かない)
 		//	IE6          = o
-		$margin = ($params['around'] ? '0px' : 'auto');
-		$margin_align = ($params['_align'] == 'center') ? '' : ";margin-{$params['_align']}:0px";
+		$margin = ($params['around'] ? '0' : 'auto');
+		$margin_align = ($params['_align'] == 'center') ? '' : ";margin-{$params['_align']}:0";
 		$params['_body'] = <<<EOD
 <table class="style_table" style="margin:$margin$margin_align">
  <tr>
@@ -107,9 +107,10 @@ EOD;
 
 function plugin_ref_body($args)
 {
-	global $script, $vars;
+	global $vars;
 	global $WikiName, $BracketName; // compat
 
+	$script = get_base_uri();
 	// 戻り値
 	$params = array(
 		'left'   => FALSE, // 左寄せ
@@ -123,6 +124,7 @@ function plugin_ref_body($args)
 		'noimg'  => FALSE, // 画像を展開しない
 		'zoom'   => FALSE, // 縦横比を保持する
 		'_size'  => FALSE, // サイズ指定あり
+		'_size_auto_aspect_ratio' => FALSE, // Size with auto aspect ratio
 		'_w'     => 0,       // 幅
 		'_h'     => 0,       // 高さ
 		'_%'     => 0,     // 拡大率
@@ -299,7 +301,18 @@ function plugin_ref_body($args)
 
 			} else if (preg_match('/^([0-9.]+)%$/', $arg, $matches) && $matches[1] > 0) {
 				$params['_%'] = $matches[1];
-
+			} else if (preg_match('/^([0-9]+)x$/', $arg, $matches)) {
+				$params['_size_auto_aspect_ratio'] = TRUE;
+				$params['_w'] = $matches[1];
+			} else if (preg_match('/^x([0-9]+)$/', $arg, $matches)) {
+				$params['_size_auto_aspect_ratio'] = TRUE;
+				$params['_h'] = $matches[1];
+			} else if (preg_match('/^([0-9]+)w$/', $arg, $matches)) {
+				$params['_size_auto_aspect_ratio'] = TRUE;
+				$params['_w'] = $matches[1];
+			} else if (preg_match('/^([0-9]+)h$/', $arg, $matches)) {
+				$params['_size_auto_aspect_ratio'] = TRUE;
+				$params['_h'] = $matches[1];
 			} else {
 				$_title[] = $arg;
 			}
@@ -346,7 +359,16 @@ function plugin_ref_body($args)
 			break;
 		}
 	}
-
+	// Size with auto aspect ratio
+	if ($is_image) {
+		if ($params['_size_auto_aspect_ratio']) {
+			if ($params['_w']) {
+				$info = trim($info) . " style=\"width:" . $params['_w'] . "px;height:auto;\"";
+			} else if ($params['_h']) {
+				$info = trim($info) . " style=\"width:auto;height:" . $params['_h'] . "px;\"";
+			}
+		}
+	}
 	if ($is_image) { // 画像
 		$params['_body'] = "<img src=\"$url\" alt=\"$title\" title=\"$title\" $info/>";
 		if (! $params['nolink'] && $url2)
@@ -430,6 +452,11 @@ function plugin_ref_action()
 		.'"; filename*=utf-8\'\'' . rawurlencode($utf8filename));
 	header('Content-Length: ' . $size);
 	header('Content-Type: '   . $type);
+	// Disable output bufferring
+	while (ob_get_level()) {
+		ob_end_flush();
+	}
+	flush();
 	@readfile($ref);
 	exit;
 }
